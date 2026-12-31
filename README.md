@@ -2,11 +2,12 @@
 
 An evidence-grounded personal knowledge agent and remote MCP server powered by Gemini, Google ADK, Docker, and Google Cloud Run.
 
-## Status: Milestone 1 Complete (Knowledge Foundation)
+## Status: Milestone 2 (Deterministic Tools & Remote MCP Server)
 
-- **Source of Truth**: `https://hastimal.com/data/knowledge.json` (generated from `hastimal/hastimal.github.io` `src/data/*.ts`)
-- **Current Scope**: Typed Pydantic schema models, safe JSON loader with version/freshness tracking, offline unit tests, Dockerfile scaffold, and CI.
-- **Not Yet Implemented (Future Milestones)**: MCP server (Streamable HTTP), Google ADK + Gemini Vertex AI agent, FastAPI chat endpoint, Cloud Run deployment.
+- **Source of Truth**: `https://hastimal.com/data/knowledge.json`
+- **MCP Endpoint**: `/mcp` (Streamable HTTP via official Python MCP SDK)
+- **Health Probes**: `/health`, `/ready`
+- **Read-Only Tools**: 14 typed deterministic query tools in `hastimal_agent.tools.portfolio`.
 
 ## Local Development
 
@@ -14,5 +15,7 @@ An evidence-grounded personal knowledge agent and remote MCP server powered by G
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-pytest
+ruff check src tests
+pytest -v
+uvicorn hastimal_agent.mcp_server:app --host 127.0.0.1 --port 8080
 ```

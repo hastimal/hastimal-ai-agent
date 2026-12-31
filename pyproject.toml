@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hastimal-ai-agent"
-version = "0.1.0"
+version = "0.2.0"
 description = "Evidence-grounded personal knowledge agent and remote MCP server for hastimal.com"
 readme = "README.md"
 license = { text = "MIT" }
@@ -12,6 +12,9 @@ requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7.0",
     "httpx>=0.27.0",
+    "mcp>=1.6.0",
+    "starlette>=0.40.0",
+    "uvicorn>=0.30.0",
 ]
 
 [project.optional-dependencies]
