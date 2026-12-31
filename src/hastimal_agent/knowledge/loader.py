@@ -14,15 +14,15 @@ from hastimal_agent.models.knowledge import KnowledgeBase
 DEFAULT_KNOWLEDGE_URL = "https://hastimal.com/data/knowledge.json"
 
 BANNED_PATTERNS = (
-    re.compile(r"mail\.google\.com", re.I),
-    re.compile(r"drive\.google\.com", re.I),
-    re.compile(r"utm_source=", re.I),
-    re.compile(r"pending payment", re.I),
-    re.compile(r"Usha Mam", re.I),
-    re.compile(r"DIB-D-", re.I),
-    re.compile(r"MEX-D-", re.I),
-    re.compile(r"EAAI-25", re.I),
-    re.compile(r"CAIS-D-", re.I),
+    re.compile(r"mail\.google\.com", re.IGNORECASE),
+    re.compile(r"drive\.google\.com", re.IGNORECASE),
+    re.compile(r"utm_source=", re.IGNORECASE),
+    re.compile(r"pending payment", re.IGNORECASE),
+    re.compile(r"Usha Mam", re.IGNORECASE),
+    re.compile(r"DIB-D-", re.IGNORECASE),
+    re.compile(r"MEX-D-", re.IGNORECASE),
+    re.compile(r"EAAI-25", re.IGNORECASE),
+    re.compile(r"CAIS-D-", re.IGNORECASE),
 )
 
 
