@@ -9,7 +9,7 @@ from hastimal_agent.knowledge.store import KnowledgeStore
 from hastimal_agent.tools.portfolio import PortfolioTools
 
 DEFAULT_FIXTURE = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "knowledge.json"
-DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 _SESSION_SERVICE: Any = None
 
@@ -95,10 +95,17 @@ async def run_adk_turn(
     model_calls = 0
     prompt_tokens = 0
     output_tokens = 0
+    tool_calls: list[str] = []
 
     async for event in runner.run_async(
         user_id=user_id, session_id=session_id, new_message=content
     ):
+        get_fcs = getattr(event, "get_function_calls", None)
+        if callable(get_fcs):
+            for fc in get_fcs() or []:
+                name = getattr(fc, "name", None)
+                if name:
+                    tool_calls.append(name)
         usage = getattr(event, "usage_metadata", None)
         if usage is not None:
             model_calls += 1
@@ -115,6 +122,7 @@ async def run_adk_turn(
         "modelCalls": model_calls or (1 if final_text else 0),
         "promptTokens": prompt_tokens,
         "outputTokens": output_tokens,
+        "toolCalls": tool_calls,
     }
 
 

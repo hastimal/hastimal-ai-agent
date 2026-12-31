@@ -171,6 +171,9 @@ async def chat(request: Request) -> JSONResponse:
     from hastimal_agent.agent.adk_agent import adk_credentials_configured, run_adk_turn
 
     if adk_credentials_configured() and body.get("useAdk", True):
+        import time
+
+        t0 = time.perf_counter()
         try:
             res = await run_adk_turn(question, store=store, session_id=session_id)
             if res.get("text"):
@@ -180,6 +183,9 @@ async def chat(request: Request) -> JSONResponse:
                 det["metrics"]["modelCalls"] = res["modelCalls"]
                 det["metrics"]["promptTokens"] = res["promptTokens"]
                 det["metrics"]["outputTokens"] = res["outputTokens"]
+                det["metrics"]["tools"] = res.get("toolCalls", [])
+                det["metrics"]["toolCalls"] = len(res.get("toolCalls", []))
+                det["metrics"]["latencyMs"] = round((time.perf_counter() - t0) * 1000, 2)
         except Exception as exc:  # noqa: BLE001 - graceful fallback on any provider/ADK error
             det["metrics"]["mode"] = "fallback_deterministic"
             det["metrics"]["fallbackReason"] = type(exc).__name__

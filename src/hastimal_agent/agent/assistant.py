@@ -31,7 +31,7 @@ class HastimalAIAssistant:
     def __init__(self, store: KnowledgeStore) -> None:
         self.store = store
         self.tools = PortfolioTools(store)
-        self.model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+        self.model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     def answer(self, question: str) -> dict[str, Any]:
         started = time.perf_counter()
