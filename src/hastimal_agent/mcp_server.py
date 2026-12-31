@@ -174,6 +174,14 @@ def search_portfolio(query: str, limit: int = 20) -> dict[str, Any]:
     return portfolio.search_portfolio(query=query, limit=limit)
 
 
+@mcp.tool()
+def search_entities(
+    query: str, kind: str | None = None, limit: int = 10
+) -> dict[str, Any]:
+    """Look up co-inventors, co-authors, ventures, organizers, and organizations."""
+    return portfolio.search_entities(query=query, kind=kind, limit=limit)
+
+
 async def health(_request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok", "service": "hastimal-ai-agent"})
 

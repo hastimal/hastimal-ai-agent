@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from hastimal_agent.knowledge.entities import EntityIndex
 from hastimal_agent.knowledge.store import KnowledgeStore
 
 MAX_RESULTS = 50
@@ -315,4 +316,20 @@ class PortfolioTools:
             count=len(hits),
             source_url="https://hastimal.com/",
             filters={"query": q},
+        )
+
+    def search_entities(
+        self,
+        query: str,
+        kind: str | None = None,
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        kb = self.store.get()
+        idx = EntityIndex(kb)
+        matches = idx.search(query, kind=kind, limit=limit)
+        return self._wrap(
+            items=matches,
+            count=len(matches),
+            source_url="https://hastimal.com/",
+            filters={"query": query, "kind": kind},
         )

@@ -61,6 +61,7 @@ def build_adk_agent(store: KnowledgeStore | None = None) -> Any:
             tools.get_community_and_judging,
             tools.get_expertise,
             tools.search_portfolio,
+            tools.search_entities,
         ],
     )
 
