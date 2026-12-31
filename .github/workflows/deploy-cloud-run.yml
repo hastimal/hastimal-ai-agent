@@ -1,0 +1,39 @@
+name: Deploy Cloud Run (Manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: vars.GCP_PROJECT_ID != ''
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: hastimal-ai-agent
+          region: us-central1
+          source: .
+          flags: >-
+            --allow-unauthenticated
+            --min-instances=0
+            --max-instances=2
+            --cpu=1
+            --memory=512Mi
+            --concurrency=20
+            --timeout=30
+            --set-env-vars=GEMINI_MODEL=gemini-3.5-flash-lite,KNOWLEDGE_SOURCE_URL=https://hastimal.com/data/knowledge.json,ALLOWED_ORIGINS=https://hastimal.com,https://hastimal.github.io
+            --set-secrets=GOOGLE_API_KEY=gemini-api-key:latest
