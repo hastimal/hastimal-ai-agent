@@ -10,7 +10,7 @@ COPY pyproject.toml README.md ./
 COPY src/ ./src/
 COPY tests/fixtures/knowledge.json ./data/knowledge.json
 
-RUN pip install --no-cache-dir . && \
+RUN pip install --no-cache-dir ".[adk]" && \
     adduser --disabled-password --gecos "" appuser && \
     chown -R appuser:appuser /app
 

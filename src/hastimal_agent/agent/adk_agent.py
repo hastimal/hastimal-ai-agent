@@ -12,6 +12,13 @@ DEFAULT_FIXTURE = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "
 DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
 
 
+def adk_credentials_configured() -> bool:
+    return bool(
+        os.getenv("GOOGLE_API_KEY")
+        or os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").lower() == "true"
+    )
+
+
 def build_adk_agent(store: KnowledgeStore | None = None) -> Any:
     """Create the real Google ADK Agent (`hastimal_ai`) with all 14 read-only tools."""
     from google.adk.agents import Agent  # type: ignore[import-untyped]
@@ -45,6 +52,39 @@ def build_adk_agent(store: KnowledgeStore | None = None) -> Any:
             tools.search_portfolio,
         ],
     )
+
+
+async def run_adk_turn(
+    question: str,
+    *,
+    store: KnowledgeStore,
+    session_id: str = "default",
+    user_id: str = "public",
+) -> str:
+    """Execute one conversation turn via ADK Runner + InMemorySessionService."""
+    from google.adk.runners import Runner  # type: ignore[import-untyped]
+    from google.adk.sessions import InMemorySessionService  # type: ignore[import-untyped]
+    from google.genai import types  # type: ignore[import-untyped]
+
+    session_service = InMemorySessionService()
+    await session_service.create_session(
+        app_name="hastimal_ai", user_id=user_id, session_id=session_id
+    )
+    runner = Runner(
+        agent=build_adk_agent(store),
+        app_name="hastimal_ai",
+        session_service=session_service,
+    )
+    content = types.Content(role="user", parts=[types.Part.from_text(text=question)])
+    final_text = ""
+    async for event in runner.run_async(
+        user_id=user_id, session_id=session_id, new_message=content
+    ):
+        if event.is_final_response() and event.content and event.content.parts:
+            final_text = "".join(
+                p.text for p in event.content.parts if getattr(p, "text", None)
+            )
+    return final_text
 
 
 def get_root_agent() -> Any:

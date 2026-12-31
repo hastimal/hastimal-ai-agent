@@ -162,9 +162,24 @@ async def chat(request: Request) -> JSONResponse:
     except ValueError:
         return JSONResponse({"error": "Invalid JSON body"}, status_code=400)
     question = body.get("question") or body.get("message") or ""
+    session_id = str(body.get("sessionId") or "default")[:64]
     if not isinstance(question, str) or len(question) > 1000:
         return JSONResponse({"error": "Question must be a string <= 1000 chars"}, status_code=400)
-    return JSONResponse(assistant.answer(question))
+    det = assistant.answer(question)
+    if det["metrics"]["mode"] == "guardrail":
+        return JSONResponse(det)
+    from hastimal_agent.agent.adk_agent import adk_credentials_configured, run_adk_turn
+
+    if adk_credentials_configured() and body.get("useAdk", True):
+        try:
+            text = await run_adk_turn(question, store=store, session_id=session_id)
+            if text:
+                det["answer"] = text
+                det["metrics"]["mode"] = "adk_gemini"
+                det["metrics"]["modelCalls"] = 1
+        except (ImportError, RuntimeError, ValueError):
+            det["metrics"]["mode"] = "fallback_deterministic"
+    return JSONResponse(det)
 
 
 def build_app() -> Starlette:
