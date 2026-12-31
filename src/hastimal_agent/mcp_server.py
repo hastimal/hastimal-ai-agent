@@ -10,6 +10,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
+from hastimal_agent.agent.assistant import HastimalAIAssistant
+from hastimal_agent.knowledge.loader import KnowledgeLoadError
 from hastimal_agent.knowledge.store import KnowledgeStore
 from hastimal_agent.tools.portfolio import PortfolioTools
 
@@ -21,7 +23,7 @@ def create_store() -> KnowledgeStore:
     store = KnowledgeStore(fallback_path=fallback if Path(fallback).is_file() else None)
     try:
         store.get()
-    except Exception:
+    except KnowledgeLoadError:
         if Path(fallback).is_file():
             store.load_local(fallback)
     return store
@@ -29,6 +31,7 @@ def create_store() -> KnowledgeStore:
 
 store = create_store()
 portfolio = PortfolioTools(store)
+assistant = HastimalAIAssistant(store)
 mcp = FastMCP("Hastimal AI Portfolio MCP", stateless_http=True)
 
 
@@ -153,12 +156,49 @@ async def ready(_request: Request) -> JSONResponse:
     )
 
 
+async def chat(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "Invalid JSON body"}, status_code=400)
+    question = body.get("question") or body.get("message") or ""
+    session_id = str(body.get("sessionId") or "default")[:64]
+    if not isinstance(question, str) or len(question) > 1000:
+        return JSONResponse({"error": "Question must be a string <= 1000 chars"}, status_code=400)
+    det = assistant.answer(question)
+    if det["metrics"]["mode"] == "guardrail":
+        return JSONResponse(det)
+    from hastimal_agent.agent.adk_agent import adk_credentials_configured, run_adk_turn
+
+    if adk_credentials_configured() and body.get("useAdk", True):
+        import time
+
+        t0 = time.perf_counter()
+        try:
+            res = await run_adk_turn(question, store=store, session_id=session_id)
+            if res.get("text"):
+                det["answer"] = res["text"]
+                det["metrics"]["mode"] = "adk_gemini"
+                det["metrics"]["model"] = res["model"]
+                det["metrics"]["modelCalls"] = res["modelCalls"]
+                det["metrics"]["promptTokens"] = res["promptTokens"]
+                det["metrics"]["outputTokens"] = res["outputTokens"]
+                det["metrics"]["tools"] = res.get("toolCalls", [])
+                det["metrics"]["toolCalls"] = len(res.get("toolCalls", []))
+                det["metrics"]["latencyMs"] = round((time.perf_counter() - t0) * 1000, 2)
+        except Exception as exc:  # noqa: BLE001 - graceful fallback on any provider/ADK error
+            det["metrics"]["mode"] = "fallback_deterministic"
+            det["metrics"]["fallbackReason"] = type(exc).__name__
+    return JSONResponse(det)
+
+
 def build_app() -> Starlette:
     mcp_app = mcp.streamable_http_app()
     return Starlette(
         routes=[
             Route("/health", health),
             Route("/ready", ready),
+            Route("/chat", chat, methods=["POST"]),
             Mount("/", app=mcp_app),
         ],
         lifespan=mcp_app.router.lifespan_context,
