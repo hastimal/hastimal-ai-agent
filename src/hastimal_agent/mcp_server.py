@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from mcp.server.fastmcp import FastMCP
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Mount, Route
+
+from hastimal_agent.knowledge.store import KnowledgeStore
+from hastimal_agent.tools.portfolio import PortfolioTools
+
+DEFAULT_FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "knowledge.json"
+
+
+def create_store() -> KnowledgeStore:
+    fallback = os.getenv("KNOWLEDGE_FALLBACK_PATH", str(DEFAULT_FIXTURE))
+    store = KnowledgeStore(fallback_path=fallback if Path(fallback).is_file() else None)
+    try:
+        store.get()
+    except Exception:
+        if Path(fallback).is_file():
+            store.load_local(fallback)
+    return store
+
+
+store = create_store()
+portfolio = PortfolioTools(store)
+mcp = FastMCP("Hastimal AI Portfolio MCP", stateless_http=True)
+
+
+@mcp.tool()
+def get_profile() -> dict[str, Any]:
+    """Get Hastimal Jangid's public profile, tagline, roles, ventures, and social links."""
+    return portfolio.get_profile()
+
+
+@mcp.tool()
+def get_portfolio_stats() -> dict[str, Any]:
+    """Get deterministic counts across all public portfolio categories."""
+    return portfolio.get_portfolio_stats()
+
+
+@mcp.tool()
+def search_publications(
+    query: str | None = None,
+    category: str | None = None,
+    status: str | None = None,
+    year: int | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Search IEEE papers, journals, book chapters, thesis, and accepted forthcoming research."""
+    return portfolio.search_publications(
+        query=query, category=category, status=status, year=year, limit=limit
+    )
+
+
+@mcp.tool()
+def get_patents() -> dict[str, Any]:
+    """Get official US and German patent filings with exact statuses and inventor lists."""
+    return portfolio.get_patents()
+
+
+@mcp.tool()
+def get_books(status: str | None = None) -> dict[str, Any]:
+    """Get forthcoming books, verified authored eBooks, and corporate publications."""
+    return portfolio.get_books(status=status)
+
+
+@mcp.tool()
+def search_talks(
+    query: str | None = None,
+    category: str | None = None,
+    year: int | None = None,
+    upcoming_only: bool = False,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Search upcoming 2027 and completed 2026 speaking engagements and keynotes."""
+    return portfolio.search_talks(
+        query=query, category=category, year=year, upcoming_only=upcoming_only, limit=limit
+    )
+
+
+@mcp.tool()
+def get_media_and_press(kind: str | None = None, outlet: str | None = None) -> dict[str, Any]:
+    """Get TV/video interviews, editorial press, expert panels, and official profiles."""
+    return portfolio.get_media_and_press(kind=kind, outlet=outlet)
+
+
+@mcp.tool()
+def search_writing(
+    query: str | None = None,
+    platform: str | None = None,
+    topic: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Search external articles across Forbes, AWS, DEV, Medium, HackerNoon, and more."""
+    return portfolio.search_writing(query=query, platform=platform, topic=topic, limit=limit)
+
+
+@mcp.tool()
+def get_projects(theme: str | None = None) -> dict[str, Any]:
+    """Get licensed public open-source repositories, optionally filtered by theme."""
+    return portfolio.get_projects(theme=theme)
+
+
+@mcp.tool()
+def get_open_source_contributions(
+    merged_only: bool = False, org: str | None = None
+) -> dict[str, Any]:
+    """Get upstream open-source PRs, issues, and reviews (merged vs open clearly flagged)."""
+    return portfolio.get_open_source_contributions(merged_only=merged_only, org=org)
+
+
+@mcp.tool()
+def get_credentials(
+    provider: str | None = None, include_roadmap: bool = True
+) -> dict[str, Any]:
+    """Get earned certifications by provider, highlights, memberships, and roadmap."""
+    return portfolio.get_credentials(provider=provider, include_roadmap=include_roadmap)
+
+
+@mcp.tool()
+def get_community_and_judging(section: str | None = None) -> dict[str, Any]:
+    """Get community leadership, aggregate peer review, judging, and mentoring."""
+    return portfolio.get_community_and_judging(section=section)
+
+
+@mcp.tool()
+def get_expertise(area: str | None = None) -> dict[str, Any]:
+    """Get structured technical expertise areas, competencies, and technologies."""
+    return portfolio.get_expertise(area=area)
+
+
+@mcp.tool()
+def search_portfolio(query: str, limit: int = 20) -> dict[str, Any]:
+    """Cross-section keyword search across publications, talks, writing, projects, and patents."""
+    return portfolio.search_portfolio(query=query, limit=limit)
+
+
+async def health(_request: Request) -> JSONResponse:
+    return JSONResponse({"status": "ok", "service": "hastimal-ai-agent"})
+
+
+async def ready(_request: Request) -> JSONResponse:
+    status_code = 200 if store.is_ready else 503
+    return JSONResponse(
+        {"ready": store.is_ready, "freshness": store.freshness()},
+        status_code=status_code,
+    )
+
+
+def build_app() -> Starlette:
+    mcp_app = mcp.streamable_http_app()
+    return Starlette(
+        routes=[
+            Route("/health", health),
+            Route("/ready", ready),
+            Mount("/", app=mcp_app),
+        ],
+        lifespan=mcp_app.router.lifespan_context,
+    )
+
+
+app = build_app()
