@@ -10,6 +10,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
+from hastimal_agent.agent.assistant import HastimalAIAssistant
+from hastimal_agent.knowledge.loader import KnowledgeLoadError
 from hastimal_agent.knowledge.store import KnowledgeStore
 from hastimal_agent.tools.portfolio import PortfolioTools
 
@@ -21,7 +23,7 @@ def create_store() -> KnowledgeStore:
     store = KnowledgeStore(fallback_path=fallback if Path(fallback).is_file() else None)
     try:
         store.get()
-    except Exception:
+    except KnowledgeLoadError:
         if Path(fallback).is_file():
             store.load_local(fallback)
     return store
@@ -29,6 +31,7 @@ def create_store() -> KnowledgeStore:
 
 store = create_store()
 portfolio = PortfolioTools(store)
+assistant = HastimalAIAssistant(store)
 mcp = FastMCP("Hastimal AI Portfolio MCP", stateless_http=True)
 
 
@@ -153,12 +156,24 @@ async def ready(_request: Request) -> JSONResponse:
     )
 
 
+async def chat(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "Invalid JSON body"}, status_code=400)
+    question = body.get("question") or body.get("message") or ""
+    if not isinstance(question, str) or len(question) > 1000:
+        return JSONResponse({"error": "Question must be a string <= 1000 chars"}, status_code=400)
+    return JSONResponse(assistant.answer(question))
+
+
 def build_app() -> Starlette:
     mcp_app = mcp.streamable_http_app()
     return Starlette(
         routes=[
             Route("/health", health),
             Route("/ready", ready),
+            Route("/chat", chat, methods=["POST"]),
             Mount("/", app=mcp_app),
         ],
         lifespan=mcp_app.router.lifespan_context,
