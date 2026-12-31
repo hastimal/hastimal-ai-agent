@@ -172,13 +172,17 @@ async def chat(request: Request) -> JSONResponse:
 
     if adk_credentials_configured() and body.get("useAdk", True):
         try:
-            text = await run_adk_turn(question, store=store, session_id=session_id)
-            if text:
-                det["answer"] = text
+            res = await run_adk_turn(question, store=store, session_id=session_id)
+            if res.get("text"):
+                det["answer"] = res["text"]
                 det["metrics"]["mode"] = "adk_gemini"
-                det["metrics"]["modelCalls"] = 1
-        except (ImportError, RuntimeError, ValueError):
+                det["metrics"]["model"] = res["model"]
+                det["metrics"]["modelCalls"] = res["modelCalls"]
+                det["metrics"]["promptTokens"] = res["promptTokens"]
+                det["metrics"]["outputTokens"] = res["outputTokens"]
+        except Exception as exc:  # noqa: BLE001 - graceful fallback on any provider/ADK error
             det["metrics"]["mode"] = "fallback_deterministic"
+            det["metrics"]["fallbackReason"] = type(exc).__name__
     return JSONResponse(det)
 
 

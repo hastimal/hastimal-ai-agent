@@ -11,6 +11,17 @@ from hastimal_agent.tools.portfolio import PortfolioTools
 DEFAULT_FIXTURE = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "knowledge.json"
 DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
 
+_SESSION_SERVICE: Any = None
+
+
+def _get_session_service() -> Any:
+    global _SESSION_SERVICE
+    if _SESSION_SERVICE is None:
+        from google.adk.sessions import InMemorySessionService  # type: ignore[import-untyped]
+
+        _SESSION_SERVICE = InMemorySessionService()
+    return _SESSION_SERVICE
+
 
 def adk_credentials_configured() -> bool:
     return bool(
@@ -60,16 +71,20 @@ async def run_adk_turn(
     store: KnowledgeStore,
     session_id: str = "default",
     user_id: str = "public",
-) -> str:
-    """Execute one conversation turn via ADK Runner + InMemorySessionService."""
+) -> dict[str, Any]:
+    """Execute one multi-turn conversation step via ADK Runner + persistent session service."""
     from google.adk.runners import Runner  # type: ignore[import-untyped]
-    from google.adk.sessions import InMemorySessionService  # type: ignore[import-untyped]
     from google.genai import types  # type: ignore[import-untyped]
 
-    session_service = InMemorySessionService()
-    await session_service.create_session(
+    session_service = _get_session_service()
+    existing = await session_service.get_session(
         app_name="hastimal_ai", user_id=user_id, session_id=session_id
     )
+    if existing is None:
+        await session_service.create_session(
+            app_name="hastimal_ai", user_id=user_id, session_id=session_id
+        )
+
     runner = Runner(
         agent=build_adk_agent(store),
         app_name="hastimal_ai",
@@ -77,14 +92,30 @@ async def run_adk_turn(
     )
     content = types.Content(role="user", parts=[types.Part.from_text(text=question)])
     final_text = ""
+    model_calls = 0
+    prompt_tokens = 0
+    output_tokens = 0
+
     async for event in runner.run_async(
         user_id=user_id, session_id=session_id, new_message=content
     ):
+        usage = getattr(event, "usage_metadata", None)
+        if usage is not None:
+            model_calls += 1
+            prompt_tokens += int(getattr(usage, "prompt_token_count", 0) or 0)
+            output_tokens += int(getattr(usage, "candidates_token_count", 0) or 0)
         if event.is_final_response() and event.content and event.content.parts:
             final_text = "".join(
                 p.text for p in event.content.parts if getattr(p, "text", None)
             )
-    return final_text
+
+    return {
+        "text": final_text,
+        "model": os.getenv("GEMINI_MODEL", DEFAULT_MODEL),
+        "modelCalls": model_calls or (1 if final_text else 0),
+        "promptTokens": prompt_tokens,
+        "outputTokens": output_tokens,
+    }
 
 
 def get_root_agent() -> Any:
