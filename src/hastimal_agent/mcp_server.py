@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -29,10 +30,37 @@ def create_store() -> KnowledgeStore:
     return store
 
 
+DEFAULT_ALLOWED_HOSTS = (
+    "hastimal-ai-agent-952420409627.us-central1.run.app",
+    "hastimal-ai-agent-952420409627.us-central1.run.app:*",
+    "127.0.0.1:*",
+    "localhost:*",
+    "[::1]:*",
+)
+
+
+def build_transport_security() -> TransportSecuritySettings:
+    raw_hosts = os.getenv("MCP_ALLOWED_HOSTS", "")
+    hosts = [h.strip() for h in raw_hosts.split(",") if h.strip()] or list(DEFAULT_ALLOWED_HOSTS)
+    raw_origins = os.getenv(
+        "ALLOWED_ORIGINS", "https://hastimal.com,https://hastimal.github.io"
+    )
+    origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=hosts,
+        allowed_origins=origins,
+    )
+
+
 store = create_store()
 portfolio = PortfolioTools(store)
 assistant = HastimalAIAssistant(store)
-mcp = FastMCP("Hastimal AI Portfolio MCP", stateless_http=True)
+mcp = FastMCP(
+    "Hastimal AI Portfolio MCP",
+    stateless_http=True,
+    transport_security=build_transport_security(),
+)
 
 
 @mcp.tool()
