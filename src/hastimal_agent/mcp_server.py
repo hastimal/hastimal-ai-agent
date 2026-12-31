@@ -7,6 +7,8 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
@@ -222,12 +224,24 @@ async def chat(request: Request) -> JSONResponse:
 
 def build_app() -> Starlette:
     mcp_app = mcp.streamable_http_app()
+    raw_origins = os.getenv(
+        "ALLOWED_ORIGINS", "https://hastimal.com,https://hastimal.github.io"
+    )
+    origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
     return Starlette(
         routes=[
             Route("/health", health),
             Route("/ready", ready),
             Route("/chat", chat, methods=["POST"]),
             Mount("/", app=mcp_app),
+        ],
+        middleware=[
+            Middleware(
+                CORSMiddleware,
+                allow_origins=origins,
+                allow_methods=["GET", "POST", "OPTIONS"],
+                allow_headers=["Content-Type", "Accept"],
+            )
         ],
         lifespan=mcp_app.router.lifespan_context,
     )
