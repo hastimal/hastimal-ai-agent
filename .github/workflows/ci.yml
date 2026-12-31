@@ -20,6 +20,12 @@ jobs:
       - name: Install dependencies
         run: pip install -e ".[dev]"
 
+      - name: Dependency consistency check
+        run: pip check
+
+      - name: Server import smoke test
+        run: python -c "import hastimal_agent.mcp_server as m; assert m.app is not None"
+
       - name: Lint
         run: ruff check src tests
 
